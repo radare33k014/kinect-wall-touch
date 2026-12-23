@@ -1,0 +1,985 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Virtual Button Dashboard</title>
+    <style>
+        :root {
+            --bg: #0a0a0f;
+            --card: #16161e;
+            --card-border: #2a2a3a;
+            --text: #f0f0f0;
+            --text-dim: #888;
+            --accent: #00d47e;
+            --accent-glow: rgba(0, 212, 126, 0.3);
+            --danger: #ff4444;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Inter', 'DejaVu Sans', system-ui, -apple-system, sans-serif;
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+            display: flex;
+            flex-direction: column;
+        }
+        .gradient {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: radial-gradient(ellipse at 50% 30%, #1a1a2e 0%, var(--bg) 70%);
+            z-index: -1;
+            pointer-events: none;
+        }
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            padding: 40px 60px 20px;
+            flex-shrink: 0;
+        }
+        .clock-wrap { text-align: left; }
+        #clock {
+            font-size: 8.5rem;
+            font-weight: 200;
+            letter-spacing: -3px;
+            line-height: 1;
+            margin: 0;
+        }
+        #date {
+            font-size: 2.2rem;
+            color: var(--text-dim);
+            font-weight: 300;
+            margin-top: 4px;
+        }
+        #weather {
+            font-size: 2.8rem;
+            font-weight: 300;
+            text-align: right;
+            white-space: nowrap;
+        }
+        .grid {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            flex-grow: 1;
+            padding: 0;
+        }
+        .btn-card {
+            background: var(--card);
+            border: 2px solid var(--card-border);
+            border-radius: 28px;
+            padding: 50px 40px;
+            text-align: center;
+            transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+            min-width: 320px;
+            min-height: 220px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            position: absolute;
+            box-shadow: 0 4px 24px rgba(0,0,0,0.3);
+        }
+        .btn-card:hover {
+            border-color: var(--accent);
+            box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+        }
+        .btn-card.active {
+            border-color: var(--accent);
+            box-shadow: 0 0 40px var(--accent-glow), 0 8px 32px rgba(0,0,0,0.4);
+            transform: scale(1.03);
+        }
+        .btn-icon {
+            width: 64px;
+            height: 64px;
+            margin-bottom: 24px;
+            stroke: var(--text);
+            stroke-width: 1.5;
+        }
+        .btn-card.active .btn-icon {
+            stroke: var(--accent);
+        }
+        .btn-name {
+            font-size: 2.8rem;
+            font-weight: 500;
+            letter-spacing: -0.5px;
+            margin-bottom: 20px;
+        }
+        .status {
+            display: inline-block;
+            font-size: 1.3rem;
+            font-weight: 600;
+            padding: 10px 28px;
+            border-radius: 50px;
+            background: var(--card-border);
+            color: var(--text-dim);
+            transition: all 0.2s;
+        }
+        .btn-card.active .status {
+            background: var(--accent);
+            color: #000;
+            box-shadow: 0 0 20px var(--accent-glow);
+        }
+        footer {
+            padding: 30px 60px;
+            background: rgba(0,0,0,0.25);
+            border-top: 1px solid var(--card-border);
+            flex-shrink: 0;
+        }
+        #ai-panel {
+            font-size: 1.6rem;
+            line-height: 1.6;
+            max-width: 1400px;
+            margin: 0 auto;
+            opacity: 0.9;
+        }
+        #ai-panel .query {
+            color: var(--text-dim);
+            font-size: 1.2rem;
+            margin-top: 8px;
+        }
+        #calib-overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            display: none;
+            z-index: 100;
+            pointer-events: none;
+        }
+        .cal-marker {
+            position: absolute;
+            width: 120px;
+            height: 120px;
+            font-size: 4rem;
+            font-weight: 700;
+            color: #fff;
+            text-shadow: 0 0 20px rgba(0,0,0,0.8), 0 0 40px rgba(0,0,0,0.6);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transform: translate(-50%, -50%);
+        }
+        .cal-marker::before {
+            content: '';
+            position: absolute;
+            width: 80px;
+            height: 2px;
+            background: #fff;
+            box-shadow: 0 0 10px #fff;
+        }
+        .cal-marker::after {
+            content: '';
+            position: absolute;
+            width: 2px;
+            height: 80px;
+            background: #fff;
+            box-shadow: 0 0 10px #fff;
+        }
+
+        /* ArUco marker overlay for auto-calibration */
+        #aruco-overlay {
+            position: fixed;
+            inset: 0;
+            background: #000000;
+            display: none;
+            z-index: 9999;
+            pointer-events: none;
+        }
+        .aruco-marker {
+            position: absolute;
+            width: 320px;
+            height: 320px;
+            transform: translate(-50%, -50%);
+            background: #000000;
+        }
+        .aruco-marker img {
+            width: 100%;
+            height: 100%;
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
+            filter: brightness(0.65);
+        }
+        @media (max-width: 1920px) {
+            #clock { font-size: 6rem; }
+            #date { font-size: 1.6rem; }
+            #weather { font-size: 1.7rem; }
+            .btn-card { min-width: 280px; min-height: 180px; padding: 40px 30px; }
+            .btn-name { font-size: 2.2rem; }
+        }
+    
+        /* Testovací horizontální slider nad tlačítky */
+        #wall-slider {
+            position: fixed;
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            padding: 8px 26px 12px;
+            background: rgba(22, 22, 30, 0.92);
+            border: 2px solid #4a4a66;
+            border-radius: 22px;
+            box-shadow: 0 4px 24px rgba(0, 0, 0, 0.45);
+            z-index: 30;
+            pointer-events: none;
+            transition: border-color 0.12s ease, box-shadow 0.12s ease;
+        }
+        #wall-slider.active {
+            border-color: var(--accent);
+            box-shadow: 0 0 38px var(--accent-glow), 0 6px 28px rgba(0, 0, 0, 0.5);
+        }
+        .ws-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            margin-bottom: 8px;
+        }
+        .ws-title {
+            font-size: 1.45rem;
+            font-weight: 600;
+            letter-spacing: 2px;
+            color: #d8d8e8;
+        }
+        .ws-meta {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+        .ws-badge {
+            font-size: 0.9rem;
+            font-weight: 700;
+            padding: 3px 12px;
+            border-radius: 99px;
+            background: #2e2e40;
+            color: #9a9ab0;
+        }
+        #wall-slider.active .ws-badge {
+            background: var(--accent);
+            color: #000;
+        }
+        .ws-val {
+            font-size: 2rem;
+            font-weight: 700;
+            color: #fff;
+            min-width: 82px;
+            text-align: right;
+            font-variant-numeric: tabular-nums;
+        }
+        .ws-track {
+            position: relative;
+            width: 100%;
+            height: 18px;
+            background: #252538;
+            border: 1px solid #555570;
+            border-radius: 99px;
+        }
+        .ws-fill {
+            position: absolute;
+            top: 0; left: 0; bottom: 0;
+            width: 50%;
+            background: linear-gradient(90deg, #009f60, #00d47e);
+            border-radius: 99px;
+            box-shadow: 0 0 18px var(--accent-glow);
+            transition: width 55ms linear;
+        }
+        .ws-thumb {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 32px;
+            height: 32px;
+            transform: translate(-50%, -50%);
+            border-radius: 50%;
+            background: #fff;
+            border: 4px solid var(--accent);
+            box-shadow: 0 0 20px rgba(0, 212, 126, 0.75);
+            transition: left 55ms linear, transform 0.1s ease;
+        }
+        #wall-slider.active .ws-thumb {
+            transform: translate(-50%, -50%) scale(1.18);
+        }
+        .ws-ticks {
+            position: relative;
+            width: 100%;
+            height: 0;
+        }
+        .ws-ticks span {
+            position: absolute;
+            top: 6px;
+            width: 2px;
+            height: 8px;
+            background: rgba(255, 255, 255, 0.25);
+            transform: translateX(-50%);
+        }
+    
+        /* Smooth hide/reveal of main UI when PC LED bubble menu is open */
+        header, footer {
+            transition: opacity 0.28s ease;
+        }
+        body.pc-menu-open header,
+        body.pc-menu-open footer {
+            opacity: 0.28;
+        }
+        .btn-card {
+            box-sizing: border-box;
+            transition: transform 0.36s cubic-bezier(0.34, 1.35, 0.64, 1), opacity 0.24s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+        }
+        body.pc-menu-open .btn-card {
+            opacity: 0 !important;
+            transform: scale(0.32) !important;
+            pointer-events: none;
+            transition: transform 0.26s cubic-bezier(0.55, 0, 1, 0.45), opacity 0.18s ease;
+        }
+        #wall-slider {
+            transition: border-color 0.12s ease, box-shadow 0.12s ease, opacity 0.22s ease, transform 0.28s cubic-bezier(0.55, 0, 1, 0.45);
+        }
+        body.pc-menu-open #wall-slider {
+            opacity: 0 !important;
+            transform: scale(0.55) !important;
+            pointer-events: none;
+        }
+
+        /* PC LED Bubble Menu */
+        #pcm-backdrop {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 40;
+            opacity: 0;
+            background: radial-gradient(circle at 50% 47%, rgba(0, 212, 126, 0.14) 0%, rgba(10, 10, 18, 0.55) 55%, rgba(0, 0, 0, 0.72) 100%);
+            transition: opacity 0.32s ease;
+        }
+        #pcm-backdrop.open {
+            opacity: 1;
+        }
+        #pc-menu, #pc-menu * {
+            box-sizing: border-box;
+        }
+        #pc-menu {
+            position: fixed;
+            inset: 0;
+            z-index: 50;
+            pointer-events: none;
+        }
+        #pcm-burst-ring {
+            position: fixed;
+            width: 180px;
+            height: 180px;
+            border-radius: 50%;
+            border: 4px solid var(--pcm-accent, #00d47e);
+            transform: translate(-50%, -50%) scale(0.2);
+            opacity: 0;
+            pointer-events: none;
+        }
+        #pcm-burst-ring.burst {
+            animation: pcmBurst 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        @keyframes pcmBurst {
+            0%   { transform: translate(-50%, -50%) scale(0.25); opacity: 0.9; }
+            100% { transform: translate(-50%, -50%) scale(3.8);  opacity: 0; }
+        }
+        .pcm-item {
+            position: fixed;
+            opacity: 0;
+            transform: translate(var(--dx, 0vw), var(--dy, 0vh)) scale(0.06);
+            transition: transform 0.24s cubic-bezier(0.55, 0, 1, 0.45), opacity 0.18s ease, border-color 0.16s ease, box-shadow 0.18s ease;
+            transition-delay: 0ms;
+            will-change: transform, opacity;
+            backdrop-filter: blur(8px);
+        }
+        #pc-menu.open .pcm-item {
+            opacity: 1;
+            transform: translate(0, 0) scale(1);
+            transition: transform 0.48s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.26s ease, border-color 0.16s ease, box-shadow 0.18s ease;
+            transition-delay: var(--delay, 0ms);
+        }
+        #pc-menu.open .pcm-item.active {
+            transform: translate(0, 0) scale(1.045);
+        }
+
+        /* Power bubble */
+        #pcm-power {
+            border-radius: 50%;
+            background: radial-gradient(circle at 35% 30%, #262638 0%, #151520 75%);
+            border: 4px solid #4d4d68;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.55);
+            color: #9da0b8;
+        }
+        #pcm-power.is-on {
+            border-color: var(--pcm-accent, #00d47e);
+            box-shadow: 0 0 55px var(--pcm-glow, rgba(0, 212, 126, 0.45)), 0 10px 40px rgba(0, 0, 0, 0.55);
+            color: #fff;
+        }
+        #pcm-power svg {
+            width: 82px;
+            height: 82px;
+            stroke: currentColor;
+            stroke-width: 2.4;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            fill: none;
+            transition: filter 0.2s ease, stroke 0.2s ease;
+        }
+        #pcm-power.is-on svg {
+            stroke: var(--pcm-accent, #00d47e);
+            filter: drop-shadow(0 0 14px var(--pcm-accent, #00d47e));
+        }
+        .pcm-power-lbl {
+            font-size: 1.5rem;
+            font-weight: 700;
+            letter-spacing: 3px;
+        }
+
+        /* Slider pills (Brightness & Color) */
+        .pcm-pill {
+            border-radius: 36px;
+            background: rgba(20, 20, 30, 0.94);
+            border: 3px solid #484864;
+            padding: 16px 34px 20px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.52);
+        }
+        .pcm-pill.active {
+            border-color: var(--pcm-accent, #00d47e);
+            box-shadow: 0 0 42px var(--pcm-glow, rgba(0, 212, 126, 0.4)), 0 10px 40px rgba(0, 0, 0, 0.55);
+        }
+        .pcm-pill-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .pcm-pill-title {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            font-size: 1.55rem;
+            font-weight: 600;
+            letter-spacing: 2px;
+            color: #e4e6f2;
+        }
+        .pcm-pill-title svg {
+            width: 28px;
+            height: 28px;
+            stroke: var(--pcm-accent, #00d47e);
+            fill: none;
+            stroke-width: 2.2;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
+        .pcm-pill-val {
+            font-size: 1.9rem;
+            font-weight: 700;
+            color: #fff;
+            font-variant-numeric: tabular-nums;
+            letter-spacing: 1px;
+        }
+        .pcm-track {
+            position: relative;
+            width: 100%;
+            height: 28px;
+            border-radius: 99px;
+            background: #252538;
+            border: 2px solid rgba(255, 255, 255, 0.14);
+        }
+        .pcm-bri-fill {
+            position: absolute;
+            top: 0; left: 0; bottom: 0;
+            width: 75%;
+            border-radius: 99px;
+            background: linear-gradient(90deg, rgba(255, 255, 255, 0.4), var(--pcm-accent, #00d47e));
+            box-shadow: 0 0 24px var(--pcm-glow, rgba(0, 212, 126, 0.4));
+            transition: width 55ms linear;
+        }
+        .pcm-color-track {
+            background: linear-gradient(
+                90deg,
+                #fff6e5 0%,
+                #fff6e5 6%,
+                hsl(0, 100%, 52%) 8%,
+                hsl(60, 100%, 52%) 23.3%,
+                hsl(120, 100%, 52%) 38.7%,
+                hsl(180, 100%, 52%) 54%,
+                hsl(240, 100%, 52%) 69.3%,
+                hsl(300, 100%, 52%) 84.7%,
+                hsl(360, 100%, 52%) 100%
+            );
+        }
+        .pcm-thumb {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 48px;
+            height: 48px;
+            transform: translate(-50%, -50%);
+            border-radius: 50%;
+            background: #fff;
+            border: 5px solid var(--pcm-accent, #00d47e);
+            box-shadow: 0 0 22px rgba(255, 255, 255, 0.55);
+            transition: left 55ms linear, transform 0.12s ease, background-color 0.12s ease;
+        }
+        .pcm-pill.active .pcm-thumb {
+            transform: translate(-50%, -50%) scale(1.16);
+        }
+
+        /* Close bubble */
+        #pcm-close {
+            border-radius: 50%;
+            background: rgba(24, 24, 36, 0.94);
+            border: 3px solid #555572;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 8px 30px rgba(0, 0, 0, 0.52);
+            color: #e2e4f0;
+        }
+        #pcm-close svg.pcm-ring {
+            position: absolute;
+            inset: -5px;
+            width: calc(100% + 10px);
+            height: calc(100% + 10px);
+            transform: rotate(-90deg);
+        }
+        #pcm-close svg.pcm-x {
+            width: 46px;
+            height: 46px;
+            stroke: currentColor;
+            stroke-width: 3;
+            stroke-linecap: round;
+            fill: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="gradient"></div>
+    <header>
+        <div class="clock-wrap">
+            <div id="clock">--:--</div>
+            <div id="date">--.--.----</div>
+        </div>
+        <div id="weather">--°C</div>
+    </header>
+    <div class="grid" id="buttons"></div>
+    <footer>
+        <div id="ai-panel">AI: čekám na dotaz…</div>
+    </footer>
+    <div id="calib-overlay">
+        <div class="cal-marker" style="top:60px;left:60px">1</div>
+        <div class="cal-marker" style="top:60px;right:60px">2</div>
+        <div class="cal-marker" style="bottom:60px;right:60px">3</div>
+        <div class="cal-marker" style="bottom:60px;left:60px">4</div>
+    </div>
+    <div id="aruco-overlay">
+        <!-- ArUco markers will be inserted here by JavaScript -->
+    </div>
+    <script>
+        // SVG Icons
+        const icons = {
+            pc_led: `<svg viewBox="0 0 24 24" class="btn-icon"><path d="M2 12h10"/><path d="M18 8v8"/><path d="M6 4v16"/></svg>`,
+            lamp: `<svg viewBox="0 0 24 24" class="btn-icon"><path d="M12 2a4 4 0 0 0-4 4v10"/><path d="M8 16a2 2 0 0 1-2 2h8a2 2 0 0 1-2-2"/><path d="M12 12v8"/></svg>`,
+            all_off: `<svg viewBox="0 0 24 24" class="btn-icon"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>`
+        };
+
+        async function update() {
+            try {
+                const res = await fetch('/state');
+                const state = await res.json();
+
+                // Time & Date
+                document.getElementById('clock').innerText = state.time;
+                document.getElementById('date').innerText = state.date;
+
+                // Weather
+                const w = state.weather;
+                if (w && w.temp !== null) {
+                    document.getElementById('weather').innerText = `${w.temp}°C`;
+                }
+
+                // Buttons (in-place update so CSS transitions work smoothly)
+                const btnContainer = document.getElementById('buttons');
+                const activeIds = new Set(state.buttons.map(b => b.id));
+                btnContainer.querySelectorAll('.btn-card').forEach(el => {
+                    if (!activeIds.has(el.dataset.bid)) el.remove();
+                });
+                state.buttons.forEach(b => {
+                    let card = btnContainer.querySelector(`.btn-card[data-bid="${b.id}"]`);
+                    if (!card) {
+                        card = document.createElement('div');
+                        card.className = 'btn-card';
+                        card.dataset.bid = b.id;
+                        card.innerHTML = `${icons[b.id] || ''}<div class="btn-name">${b.label}</div><div class="status">VYP</div>`;
+                        btnContainer.appendChild(card);
+                    }
+                    card.classList.toggle('active', !!b.is_pressed);
+                    const stEl = card.querySelector('.status');
+                    if (stEl) stEl.textContent = b.is_pressed ? 'ZAP' : 'VYP';
+                    if (b.proj) {
+                        card.style.left = `${b.proj.x_pct}%`;
+                        card.style.top = `${b.proj.y_pct}%`;
+                        card.style.width = `${b.proj.w_pct}%`;
+                        card.style.height = `${b.proj.h_pct}%`;
+                    }
+                });
+                if (window.updatePcMenu) window.updatePcMenu(state);
+
+                // AI Panel
+                const ai = state.ai || {};
+                let aiHtml = `AI: ${ai.response || 'čekám…'}`;
+                if (ai.query) {
+                    aiHtml += `<div class="query">„${ai.query}“</div>`;
+                }
+                document.getElementById('ai-panel').innerHTML = aiHtml;
+
+                // Calibration overlay (manual 4-point)
+                document.getElementById('calib-overlay').style.display = state.proj_cal_mode ? 'flex' : 'none';
+
+                // ArUco overlay for auto-calibration
+                const arucoOverlay = document.getElementById('aruco-overlay');
+                if (state.calib_mode === 'auto_markers') {
+                    arucoOverlay.style.display = 'block';
+                    arucoOverlay.innerHTML = '';
+                    // 4 markers at corners with IDs 0, 1, 2, 3
+                    // Markers are now 320x320. Centers must match Python src_pts:
+                    // TL: [200, 160], TR: [PROJ_W-200, 160], BR: [PROJ_W-200, PROJ_H-160], BL: [200, PROJ_H-160]
+                    // With 320px markers and transform: translate(-50%, -50%), center = position
+                    const corners = [
+                        {id: 0, top: '160px', left: '200px'},       // TL center = (200, 160)
+                        {id: 1, top: '160px', right: '200px'},       // TR center = (1920-200, 160)
+                        {id: 2, bottom: '160px', right: '200px'},    // BR center = (1920-200, 1080-160)
+                        {id: 3, bottom: '160px', left: '200px'}      // BL center = (200, 1080-160)
+                    ];
+                    corners.forEach(c => {
+                        const div = document.createElement('div');
+                        div.className = 'aruco-marker';
+                        div.style.top = c.top || '';
+                        div.style.bottom = c.bottom || '';
+                        div.style.left = c.left || '';
+                        div.style.right = c.right || '';
+                        div.innerHTML = `<img src="/marker/${c.id}.png" alt="ArUco ${c.id}">`;
+                        arucoOverlay.appendChild(div);
+                    });
+                } else {
+                    arucoOverlay.style.display = 'none';
+                }
+            } catch(e) {
+                console.warn('State fetch failed:', e);
+            }
+            setTimeout(update, window._pcMenuOpen ? 60 : 100);
+        }
+        update();
+
+    // Layout calibration: click to record precise marker/button positions
+    let layoutMode = false;
+    let layoutData = { markers: {}, buttons: {} };
+    let layoutStep = 'markers'; // 'markers' or 'buttons'
+    let currentMarkerId = 0;
+    let currentButtonIdx = 0;
+
+    function enterLayoutMode() {
+        layoutMode = true;
+        layoutData = { markers: {}, buttons: {} };
+        layoutStep = 'markers';
+        currentMarkerId = 0;
+        currentButtonIdx = 0;
+        document.body.style.cursor = 'crosshair';
+        console.log('[LAYOUT] Click on each ArUco marker center (0,1,2,3) then each button center');
+    }
+
+    function exitLayoutMode() {
+        layoutMode = false;
+        document.body.style.cursor = 'default';
+        if (Object.keys(layoutData.markers).length === 4 || Object.keys(layoutData.buttons).length > 0) {
+            fetch('/layout', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(layoutData)
+            }).then(r => r.json()).then(console.log);
+        }
+    }
+
+    // Double-click to enter layout mode
+    let lastClick = 0;
+    document.addEventListener('click', (e) => {
+        const now = Date.now();
+        if (now - lastClick < 300) {
+            enterLayoutMode();
+        }
+        lastClick = now;
+    });
+
+    document.addEventListener('click', (e) => {
+        if (!layoutMode) return;
+        const rect = document.body.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const y = e.clientY - rect.top;
+        const x_pct = (x / rect.width) * 100;
+        const y_pct = (y / rect.height) * 100;
+
+        if (layoutStep === 'markers') {
+            layoutData.markers[currentMarkerId] = [x_pct, y_pct];
+            console.log(`[LAYOUT] Marker ${currentMarkerId}: ${x_pct.toFixed(1)}%, ${y_pct.toFixed(1)}%`);
+            currentMarkerId++;
+            if (currentMarkerId >= 4) {
+                layoutStep = 'buttons';
+                currentButtonIdx = 0;
+                console.log('[LAYOUT] Now click each button center (ALL OFF, LAMP, PC LED)');
+            }
+        } else if (layoutStep === 'buttons') {
+            const btn = state.buttons[currentButtonIdx];
+            if (btn) {
+                layoutData.buttons[btn.id] = [x_pct, y_pct];
+                console.log(`[LAYOUT] Button ${btn.id}: ${x_pct.toFixed(1)}%, ${y_pct.toFixed(1)}%`);
+                currentButtonIdx++;
+                if (currentButtonIdx >= state.buttons.length) {
+                    exitLayoutMode();
+                }
+            }
+        }
+    });
+
+    // Exit layout mode on Escape
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && layoutMode) {
+            exitLayoutMode();
+        }
+    });
+</script>
+
+    <div id="wall-slider">
+        <div class="ws-header">
+            <span class="ws-title">TEST SLIDER</span>
+            <div class="ws-meta">
+                <span class="ws-badge" id="ws-badge">IDLE</span>
+                <span class="ws-val" id="ws-val">50%</span>
+            </div>
+        </div>
+        <div class="ws-track">
+            <div class="ws-fill" id="ws-fill"></div>
+            <div class="ws-thumb" id="ws-thumb"></div>
+        </div>
+        <div class="ws-ticks">
+            <span style="left: 0%"></span>
+            <span style="left: 25%"></span>
+            <span style="left: 50%"></span>
+            <span style="left: 75%"></span>
+            <span style="left: 100%"></span>
+        </div>
+    </div>
+    <script>
+    (() => {
+        const el = document.getElementById('wall-slider');
+        const fill = document.getElementById('ws-fill');
+        const thumb = document.getElementById('ws-thumb');
+        const val = document.getElementById('ws-val');
+        const badge = document.getElementById('ws-badge');
+        let inflight = false;
+
+        async function pollWallSlider() {
+            if (inflight) return;
+            inflight = true;
+            try {
+                const r = await fetch('/state', { cache: 'no-store' });
+                if (!r.ok) return;
+                const data = await r.json();
+                const s = data && data.slider;
+                if (!s || !s.proj || data.calib_mode || data.proj_cal_mode) {
+                    el.style.display = 'none';
+                    return;
+                }
+                el.style.display = 'flex';
+                el.style.left = s.proj.x_pct + '%';
+                el.style.top = s.proj.y_pct + '%';
+                el.style.width = s.proj.w_pct + '%';
+                el.style.height = s.proj.h_pct + '%';
+
+                const pct = Math.max(0, Math.min(100, Number(s.value || 0)));
+                fill.style.width = pct + '%';
+                thumb.style.left = pct + '%';
+                val.textContent = Math.round(pct) + '%';
+
+                if (s.calibrating) {
+                    el.classList.remove('active');
+                    badge.textContent = 'CAL ' + s.calib_pct + '%';
+                } else if (s.active) {
+                    el.classList.add('active');
+                    badge.textContent = 'ACTIVE';
+                } else {
+                    el.classList.remove('active');
+                    badge.textContent = 'IDLE';
+                }
+            } catch (_) {
+            } finally {
+                inflight = false;
+            }
+        }
+        setInterval(pollWallSlider, 65);
+        pollWallSlider();
+    })();
+    </script>
+
+    <div id="pcm-backdrop"></div>
+    <div id="pc-menu">
+        <div id="pcm-burst-ring"></div>
+
+        <div id="pcm-power" class="pcm-item" style="--delay: 0ms;">
+            <svg viewBox="0 0 24 24">
+                <path d="M12 2v9"></path>
+                <path d="M18.36 6.64a9 9 0 1 1-12.73 0"></path>
+            </svg>
+            <div class="pcm-power-lbl" id="pcm-power-lbl">VYP</div>
+        </div>
+
+        <div id="pcm-brightness" class="pcm-item pcm-pill" style="--delay: 55ms;">
+            <div class="pcm-pill-head">
+                <span class="pcm-pill-title">
+                    <svg viewBox="0 0 24 24">
+                        <circle cx="12" cy="12" r="4"></circle>
+                        <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+                    </svg>
+                    JAS
+                </span>
+                <span class="pcm-pill-val" id="pcm-bri-val">75%</span>
+            </div>
+            <div class="pcm-track">
+                <div class="pcm-bri-fill" id="pcm-bri-fill"></div>
+                <div class="pcm-thumb" id="pcm-bri-thumb"></div>
+            </div>
+        </div>
+
+        <div id="pcm-color" class="pcm-item pcm-pill" style="--delay: 110ms;">
+            <div class="pcm-pill-head">
+                <span class="pcm-pill-title">
+                    <svg viewBox="0 0 24 24">
+                        <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"></path>
+                    </svg>
+                    BARVA
+                </span>
+                <span class="pcm-pill-val" id="pcm-color-val">BÍLÁ</span>
+            </div>
+            <div class="pcm-track pcm-color-track">
+                <div class="pcm-thumb" id="pcm-color-thumb" style="border-color: #fff;"></div>
+            </div>
+        </div>
+
+        <div id="pcm-close" class="pcm-item" style="--delay: 155ms;">
+            <svg class="pcm-ring" viewBox="0 0 100 100">
+                <circle id="pcm-timer-arc" cx="50" cy="50" r="47" fill="none" stroke="#ff5e73" stroke-width="3.2"
+                        stroke-dasharray="295.31" stroke-dashoffset="0" stroke-linecap="round"></circle>
+            </svg>
+            <svg class="pcm-x" viewBox="0 0 24 24">
+                <path d="M18 6L6 18M6 6l12 12"></path>
+            </svg>
+        </div>
+    </div>
+
+    <script>
+    (() => {
+        const root = document.getElementById('pc-menu');
+        const backdrop = document.getElementById('pcm-backdrop');
+        const burstRing = document.getElementById('pcm-burst-ring');
+        const els = {
+            power: document.getElementById('pcm-power'),
+            brightness: document.getElementById('pcm-brightness'),
+            color: document.getElementById('pcm-color'),
+            close: document.getElementById('pcm-close'),
+        };
+        const pwrLbl = document.getElementById('pcm-power-lbl');
+        const briVal = document.getElementById('pcm-bri-val');
+        const briFill = document.getElementById('pcm-bri-fill');
+        const briThumb = document.getElementById('pcm-bri-thumb');
+        const colVal = document.getElementById('pcm-color-val');
+        const colThumb = document.getElementById('pcm-color-thumb');
+        const timerArc = document.getElementById('pcm-timer-arc');
+        const ARC_LEN = 295.31;
+        let wasOpen = false;
+
+        function hexToRgba(hex, a) {
+            if (!hex || hex.length !== 7) return `rgba(0, 212, 126, ${a})`;
+            const r = parseInt(hex.slice(1, 3), 16);
+            const g = parseInt(hex.slice(3, 5), 16);
+            const b = parseInt(hex.slice(5, 7), 16);
+            return `rgba(${r}, ${g}, ${b}, ${a})`;
+        }
+
+        window.updatePcMenu = function(state) {
+            const m = state && state.pc_menu;
+            const hideAll = !m || !m.open || state.calib_mode || state.proj_cal_mode;
+            window._pcMenuOpen = !hideAll;
+
+            // Origin = přesný střed PC LED tlačítka
+            const pcBtn = (state.buttons || []).find(b => b.id === 'pc_led');
+            const origX = (pcBtn && pcBtn.proj) ? (pcBtn.proj.x_pct + pcBtn.proj.w_pct / 2) : 68.75;
+            const origY = (pcBtn && pcBtn.proj) ? (pcBtn.proj.y_pct + pcBtn.proj.h_pct / 2) : 50.0;
+
+            if (m && m.items) {
+                Object.entries(els).forEach(([cid, el]) => {
+                    const item = m.items[cid];
+                    if (!item || !item.proj) return;
+                    const r = item.proj;
+                    el.style.left = r.x_pct + '%';
+                    el.style.top = r.y_pct + '%';
+                    el.style.width = r.w_pct + '%';
+                    el.style.height = r.h_pct + '%';
+                    const cx = r.x_pct + r.w_pct / 2;
+                    const cy = r.y_pct + r.h_pct / 2;
+                    el.style.setProperty('--dx', (origX - cx).toFixed(2) + 'vw');
+                    el.style.setProperty('--dy', (origY - cy).toFixed(2) + 'vh');
+                });
+            }
+
+            if (hideAll) {
+                document.body.classList.remove('pc-menu-open');
+                root.classList.remove('open');
+                backdrop.classList.remove('open');
+                wasOpen = false;
+                return;
+            }
+
+            const accent = m.color_hex || '#00d47e';
+            root.style.setProperty('--pcm-accent', accent);
+            root.style.setProperty('--pcm-glow', hexToRgba(accent, 0.48));
+            backdrop.style.background = `radial-gradient(circle at 50% 47%, ${hexToRgba(accent, m.is_on ? 0.18 : 0.06)} 0%, rgba(10,10,18,0.58) 55%, rgba(0,0,0,0.75) 100%)`;
+
+            if (!wasOpen) {
+                burstRing.style.left = origX + '%';
+                burstRing.style.top = origY + '%';
+                burstRing.classList.remove('burst');
+                void burstRing.offsetWidth;
+                burstRing.classList.add('burst');
+                wasOpen = true;
+            }
+
+            document.body.classList.add('pc-menu-open');
+            backdrop.classList.add('open');
+            root.classList.add('open');
+
+            els.power.classList.toggle('is-on', !!m.is_on);
+            pwrLbl.textContent = m.is_on ? 'ZAP' : 'VYP';
+
+            const bri = Math.max(1, Math.min(100, Number(m.brightness || 75)));
+            briVal.textContent = Math.round(bri) + '%';
+            briFill.style.width = bri + '%';
+            briThumb.style.left = bri + '%';
+            els.brightness.classList.toggle('active', m.active_ctrl === 'brightness');
+
+            const cpos = Math.max(0, Math.min(100, Number(m.color_pos || 0)));
+            colVal.textContent = m.color_name || 'BARVA';
+            colVal.style.color = accent;
+            colThumb.style.left = cpos + '%';
+            colThumb.style.backgroundColor = accent;
+            els.color.classList.toggle('active', m.active_ctrl === 'color');
+
+            const fracLeft = Math.max(0, Math.min(1, Number(m.timeout_left || 0) / Math.max(1, Number(m.timeout_sec || 15))));
+            timerArc.setAttribute('stroke-dashoffset', (ARC_LEN * (1 - fracLeft)).toFixed(2));
+        };
+    })();
+    </script>
+</body>
+</html>

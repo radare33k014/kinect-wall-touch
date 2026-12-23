@@ -1,0 +1,1146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Virtual Button Control</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+        :root {
+            --bg: #0F1117;
+            --sidebar-bg: #171A21;
+            --card-bg: #171A21;
+            --border: #262B36;
+            --text-primary: #E6EAF2;
+            --text-secondary: #8B94A7;
+            --text-dim: #8B94A7;
+            --ok: #22C55E;
+            --tracking: #F59E0B;
+            --vetoed: #EF4444;
+            --cooldown: #06B6D4;
+            --idle: #2A3140;
+            --accent-dim: #64B825;
+            --warn: #3BA9FF;
+            --danger: #EF4444;
+        }
+        body {
+            font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+            background: var(--bg);
+            color: var(--text-primary);
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+        header {
+            padding: 16px 24px;
+            background: var(--bg);
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        h1 {
+            font-size: 1.25rem;
+            font-weight: 600;
+            margin: 0;
+        }
+        .status-pills {
+            display: flex;
+            gap: 8px;
+        }
+        .pill {
+            padding: 4px 12px;
+            border-radius: 8px;
+            font-size: 0.75rem;
+            font-weight: 500;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            background: var(--bg);
+            border: 1px solid var(--border);
+            color: var(--text-secondary);
+        }
+        .pill.ok { background: rgba(34, 197, 94, 0.1); border-color: var(--ok); color: var(--ok); }
+        .pill.warn { background: rgba(245, 158, 11, 0.1); border-color: var(--tracking); color: var(--tracking); }
+        .pill.danger { background: rgba(239, 68, 68, 0.1); border-color: var(--vetoed); color: var(--vetoed); }
+        .pill.idle { background: rgba(42, 50, 64, 0.5); border-color: var(--idle); color: var(--idle); }
+        .pill.cooldown { background: rgba(6, 182, 212, 0.1); border-color: var(--cooldown); color: var(--cooldown); }
+        .pill.active { border-color: currentColor; color: currentColor; }
+        .global-status {
+            padding: 8px 16px;
+            margin: 8px 16px;
+            border-radius: 8px;
+            font-size: 0.875rem;
+            font-weight: 600;
+            text-align: center;
+            background: var(--bg);
+            border: 2px solid var(--border);
+        }
+        .global-status.idle { color: var(--idle); border-color: var(--idle); }
+        .global-status.tracking { color: var(--tracking); border-color: var(--tracking); }
+        .global-status.vetoed { color: var(--vetoed); border-color: var(--vetoed); }
+        .global-status.cooldown { color: var(--cooldown); border-color: var(--cooldown); }
+        .global-status.ok { color: var(--ok); border-color: var(--ok); }
+        main {
+            display: grid;
+            grid-template-columns: minmax(0, 1.35fr) minmax(360px, 1fr);
+            gap: 24px;
+            padding: 24px;
+            flex: 1;
+            overflow: hidden;
+        }
+        @media (max-width: 900px) {
+            main { grid-template-columns: 1fr; }
+        }
+        .depth-section {
+            background: var(--sidebar-bg);
+            border-radius: 12px;
+            border: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        .depth-header {
+            padding: 16px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .depth-header h2 { margin: 0; font-size: 1rem; }
+        #depth-img {
+            width: 100%;
+            height: auto;
+            display: block;
+            background: #090B0F;
+        }
+        .svg-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 10;
+        }
+        .controls-section {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+        .card {
+            background: var(--card-bg);
+            border-radius: 12px;
+            border: 1px solid var(--border);
+            padding: 16px;
+        }
+        .card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
+        }
+        .card-title { font-weight: 600; font-size: 0.875rem; }
+        .status-badge {
+            padding: 4px 8px;
+            border-radius: 6px;
+            font-size: 0.75rem;
+            font-weight: 600;
+        }
+        .status-badge.idle { background: var(--idle); color: var(--text-primary); }
+        .status-badge.tracking { background: var(--tracking); color: #000; }
+        .status-badge.pressed { background: var(--ok); color: #000; }
+        .status-badge.tap-detected { background: var(--cooldown); color: #000; }
+        .progress-container {
+            background: var(--bg);
+            border-radius: 6px;
+            height: 8px;
+            position: relative;
+            border: 1px solid var(--border);
+            margin-bottom: 4px;
+        }
+        .progress-fill {
+            height: 100%;
+            border-radius: 6px;
+            transition: width 0.3s ease;
+        }
+        .progress-marker {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            width: 2px;
+            background: #fff;
+            opacity: 0.5;
+        }
+        .metrics {
+            display: flex;
+            gap: 24px;
+            font-size: 0.75rem;
+            color: var(--text-secondary);
+            margin-top: 4px;
+        }
+        .metric {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 2px;
+        }
+        .metric-value { font-weight: 600; color: var(--text-primary); }
+        .threshold-section {
+            padding: 12px;
+            background: var(--bg);
+            border-radius: 8px;
+            border: 1px solid var(--border);
+        }
+        .threshold-header { font-size: 0.75rem; color: var(--text-secondary); margin-bottom: 8px; }
+        .threshold-control {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .threshold-btn {
+            width: 32px;
+            height: 32px;
+            border-radius: 6px;
+            background: var(--bg);
+            border: 1px solid var(--border);
+            color: var(--text-primary);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.125rem;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .threshold-btn:hover { background: var(--border); }
+        .threshold-value { font-size: 0.875rem; font-weight: 600; }
+        .zone-offset {
+            display: flex;
+            gap: 16px;
+            margin-top: 8px;
+        }
+        .zone-control { align-items: center; }
+        .zone-label { font-size: 0.75rem; color: var(--text-secondary); margin-bottom: 4px; }
+        .actions-section {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 8px;
+        }
+        .action-btn {
+            padding: 8px 12px;
+            border-radius: 8px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.2s;
+            background: var(--bg);
+            border: 1px solid var(--border);
+        }
+        .action-btn:hover { transform: translateY(-1px); }
+        .action-btn:active { transform: translateY(0); }
+        .action-btn.danger { color: var(--vetoed); border-color: var(--vetoed); }
+        .action-btn.warn { color: var(--tracking); border-color: var(--tracking); }
+        .action-btn.primary { color: var(--ok); border-color: var(--ok); }
+        .event-log {
+            padding: 12px;
+            background: var(--bg);
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            height: 120px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column-reverse;
+        }
+        .event-row {
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 0.75rem;
+            margin-bottom: 4px;
+            display: flex;
+            gap: 8px;
+        }
+        .event-time { color: var(--text-secondary); font-family: monospace; }
+        .event-type {
+            min-width: 60px;
+            text-align: center;
+            border-radius: 4px;
+            padding: 2px 6px;
+        }
+        .event-type.ok { background: rgba(34, 197, 94, 0.2); color: var(--ok); }
+        .event-type.warn { background: rgba(245, 158, 11, 0.2); color: var(--tracking); }
+        .event-type.error { background: rgba(239, 68, 68, 0.2); color: var(--vetoed); }
+        .event-text { flex: 1; color: var(--text-primary); }
+        .dialog-overlay {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0, 0, 0, 0.5);
+            z-index: 100;
+            display: none;
+            align-items: center;
+            justify-content: center;
+        }
+        .dialog {
+            background: var(--sidebar-bg);
+            padding: 24px;
+            border-radius: 12px;
+            border: 1px solid var(--border);
+            text-align: center;
+            max-width: 300px;
+        }
+        .dialog-buttons { display: flex; gap: 12px; margin-top: 16px; }
+        .dialog-btn {
+            padding: 8px 16px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.875rem;
+            font-weight: 600;
+        }
+        .dialog-btn.cancel { background: var(--bg); color: var(--text-secondary); border: 1px solid var(--border); }
+        .dialog-btn.confirm { background: var(--vetoed); color: #fff; border: none; }
+    
+        .pill.idle { color: #c9d1d9 !important; border-color: #3a4252 !important; background: #1a202c !important; }
+        .pill.ok { color: #4ade80 !important; border-color: #235c3a !important; }
+        .pill.warn { color: #fbbf24 !important; border-color: #6b4f12 !important; }
+    
+        #slider-hud-card {
+            position: fixed;
+            right: 18px;
+            bottom: 18px;
+            width: 260px;
+            background: rgba(18, 18, 26, 0.94);
+            border: 1px solid #3a3a52;
+            border-radius: 12px;
+            padding: 12px 14px;
+            color: #eef;
+            font-family: system-ui, sans-serif;
+            box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+            z-index: 500;
+            display: none;
+        }
+        #slider-hud-card.active {
+            border-color: #00d47e;
+            box-shadow: 0 0 18px rgba(0, 212, 126, 0.35);
+        }
+        .shc-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+            font-size: 12px;
+            font-weight: 600;
+            letter-spacing: 0.6px;
+        }
+        .shc-val {
+            font-size: 20px;
+            font-weight: 700;
+            color: #00d47e;
+            font-variant-numeric: tabular-nums;
+        }
+        .shc-track {
+            position: relative;
+            height: 8px;
+            border-radius: 99px;
+            background: #2b2b3d;
+            overflow: hidden;
+            margin-bottom: 6px;
+        }
+        .shc-fill {
+            height: 100%;
+            width: 50%;
+            background: #00d47e;
+            transition: width 60ms linear;
+        }
+        .shc-meta {
+            display: flex;
+            justify-content: space-between;
+            font-size: 11px;
+            color: #9aa;
+        }
+    
+        #pcm-hud-card {
+            position: fixed;
+            right: 18px;
+            bottom: 18px;
+            width: 270px;
+            background: rgba(18, 18, 28, 0.96);
+            border: 1px solid #00d47e;
+            border-radius: 12px;
+            padding: 12px 14px;
+            color: #eef;
+            font-family: system-ui, sans-serif;
+            box-shadow: 0 6px 26px rgba(0, 212, 126, 0.28);
+            z-index: 600;
+            display: none;
+            font-size: 12px;
+        }
+        .pcm-h-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 6px;
+        }
+        .pcm-h-bar {
+            height: 6px;
+            border-radius: 99px;
+            background: #2b2b3d;
+            overflow: hidden;
+            margin-bottom: 8px;
+        }
+        .pcm-h-fill {
+            height: 100%;
+            width: 50%;
+            background: #00d47e;
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>Virtual Button Control</h1>
+        <div class="status-pills">
+            <div class="pill" id="fps-pill">FPS: --</div>
+            <div class="pill" id="calib-pill">CALIB: --</div>
+            <div class="pill" id="proj-pill">PROJ: --</div>
+            <div class="pill" id="ha-pill">HA: --</div>
+        </div>
+    </header>
+    <div id="global-status" class="global-status idle">IDLE</div>
+    <main>
+        <section class="depth-section">
+            <div class="depth-header">
+                <h2>Depth Map</h2>
+                <div style="font-size: 0.75rem; color: var(--text-secondary);">512×424 overlay</div>
+            </div>
+            <div style="position: relative; width: 100%; padding-top: 82.8125%; background: #090B0F;">
+                <img id="depth-img" alt="Depth map" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: contain; background: #090B0F;">
+                <svg id="svg-overlay" class="svg-overlay" viewBox="0 0 512 424"></svg>
+            </div>
+        </section>
+        <section class="controls-section">
+            <div class="card">
+                <div class="card-header">
+                    <div class="card-title">ALL OFF</div>
+                    <div class="status-badge idle" id="btn-all_off-status">IDLE</div>
+                </div>
+                <div class="progress-container">
+                    <div class="progress-fill" id="progress-all_off" style="width: 0%; background: var(--idle);"></div>
+                    <div class="progress-marker" id="marker-all_off" style="left: 15%;"></div>
+                </div>
+                <div class="metrics">
+                    <div class="metric"><div class="metric-value" id="touch-all_off">0%</div><div>Touch</div></div>
+                    <div class="metric"><div class="metric-value" id="near-all_off">0%</div><div>Near</div></div>
+                    <div class="metric"><div class="metric-value" id="depth-all_off">--mm</div><div>Depth</div></div>
+                </div>
+            </div>
+            <div class="card">
+                <div class="card-header">
+                    <div class="card-title">LAMP</div>
+                    <div class="status-badge idle" id="btn-lamp-status">IDLE</div>
+                </div>
+                <div class="progress-container">
+                    <div class="progress-fill" id="progress-lamp" style="width: 0%; background: var(--idle);"></div>
+                    <div class="progress-marker" id="marker-lamp" style="left: 15%;"></div>
+                </div>
+                <div class="metrics">
+                    <div class="metric"><div class="metric-value" id="touch-lamp">0%</div><div>Touch</div></div>
+                    <div class="metric"><div class="metric-value" id="near-lamp">0%</div><div>Near</div></div>
+                    <div class="metric"><div class="metric-value" id="depth-lamp">--mm</div><div>Depth</div></div>
+                </div>
+            </div>
+            <div class="card">
+                <div class="card-header">
+                    <div class="card-title">PC LED</div>
+                    <div class="status-badge idle" id="btn-pc_led-status">IDLE</div>
+                </div>
+                <div class="progress-container">
+                    <div class="progress-fill" id="progress-pc_led" style="width: 0%; background: var(--idle);"></div>
+                    <div class="progress-marker" id="marker-pc_led" style="left: 15%;"></div>
+                </div>
+                <div class="metrics">
+                    <div class="metric"><div class="metric-value" id="touch-pc_led">0%</div><div>Touch</div></div>
+                    <div class="metric"><div class="metric-value" id="near-pc_led">0%</div><div>Near</div></div>
+                    <div class="metric"><div class="metric-value" id="depth-pc_led">--mm</div><div>Depth</div></div>
+                </div>
+            </div>
+            <div class="threshold-section">
+                <div class="threshold-header">Thresholds</div>
+                <div class="threshold-control">
+                    <div>Min Touch:</div>
+                    <div class="threshold-btn" onclick="adjustMinTouch(-0.05)" title="keys: - / +">-</div>
+                    <div class="threshold-value" id="min-touch-val">15%</div>
+                    <div class="threshold-btn" onclick="adjustMinTouch(0.05)" title="keys: - / +">+</div>
+                    <div style="margin-left: auto; font-size: 0.75rem; color: var(--text-secondary);">keys +/-</div>
+                </div>
+                <div class="zone-offset">
+                    <div style="flex: 1;"><div class="zone-label">Zone Offset X</div><div class="threshold-value" id="zone-x-val">0 px</div></div>
+                    <div class="zone-control" style="display:flex; flex-direction:row; gap:6px; align-items:center;">
+                        <div class="threshold-btn" onclick="adjustZoneOffset(-1, 0)" title="J">-</div>
+                        <div class="threshold-btn" onclick="adjustZoneOffset(1, 0)" title="L">+</div>
+                    </div>
+                    <div style="flex: 1; margin-left: 10px;"><div class="zone-label">Zone Offset Y</div><div class="threshold-value" id="zone-y-val">0 px</div></div>
+                    <div class="zone-control" style="display:flex; flex-direction:row; gap:6px; align-items:center;">
+                        <div class="threshold-btn" onclick="adjustZoneOffset(0, -1)" title="W">-</div>
+                        <div class="threshold-btn" onclick="adjustZoneOffset(0, 1)" title="S">+</div>
+                    </div>
+                </div>
+            </div>
+            <div class="actions-section">
+                <div class="action-btn primary" onclick="confirmAction('auto_cal', 'Run auto-calibration with ArUco markers?')" title="Key: a">Auto-Cal [a]</div>
+                <div class="action-btn warn" onclick="confirmAction('recalibrate', 'Reset all button baselines?')" title="Key: r">Recalibrate [r]</div>
+                <div class="action-btn danger" onclick="confirmAction('clear_cal', 'Clear projector calibration?')" title="Key: x">Clear Cal [x]</div>
+            </div>
+            <div class="event-log" id="event-log"></div>
+        </section>
+    </main>
+    <div id="dialog-overlay" class="dialog-overlay">
+        <div class="dialog">
+            <p id="dialog-text"></p>
+            <div class="dialog-buttons">
+                <button class="dialog-btn cancel" onclick="closeDialog(false)">Cancel</button>
+                <button class="dialog-btn confirm" onclick="closeDialog(true)">Confirm</button>
+            </div>
+        </div>
+    </div>
+    <script>
+        // =====================================================================
+        // Virtual Button Control Dashboard - Client-side Logic
+        // =====================================================================
+
+        // State
+        let state = {};
+        let lastStateTime = 0;
+        let pendingAction = null;
+        let depthPollTimer = null;
+        let statePollTimer = null;
+        let lastEventCount = 0;
+
+        // DOM elements
+        const depthImg = document.getElementById('depth-img');
+        const svgOverlay = document.getElementById('svg-overlay');
+        const globalStatus = document.getElementById('global-status');
+        const eventLog = document.getElementById('event-log');
+        const dialogOverlay = document.getElementById('dialog-overlay');
+        const dialogText = document.getElementById('dialog-text');
+
+        // Button IDs
+        const BUTTON_IDS = ['all_off', 'lamp', 'pc_led'];
+
+        // Color mapping for button states
+        const STATE_COLORS = {
+            'IDLE': 'var(--idle)',
+            'TRACKING': 'var(--tracking)',
+            'PRESSED': 'var(--ok)',
+            'TAP_DETECTED': 'var(--cooldown)',
+            'COOLDOWN': 'var(--cooldown)',
+            'VETOED': 'var(--vetoed)'
+        };
+
+        // =====================================================================
+        // State Polling
+        // =====================================================================
+        async function pollState() {
+            try {
+                const resp = await fetch('/state');
+                if (!resp.ok) throw new Error('HTTP ' + resp.status);
+                const data = await resp.json();
+                updateUI(data);
+            } catch (e) {
+                console.error('[Control] State poll failed:', e);
+            }
+        }
+
+        function startStatePoll() {
+            pollState();
+            statePollTimer = setInterval(pollState, 200);
+        }
+
+        // =====================================================================
+        // UI Update
+        // =====================================================================
+        function updateUI(data) {
+            state = data;
+            lastStateTime = Date.now();
+
+            // Update status pills
+            const fpsVal = (typeof data.fps === 'number') ? data.fps.toFixed(1) : '--';
+            updatePill('fps-pill', 'FPS: ' + fpsVal, (data.fps > 0) ? 'ok' : 'idle');
+            if (data.calib_mode && data.calib_mode !== 'NONE') {
+                updatePill('calib-pill', 'CALIB: ' + data.calib_mode, 'warn');
+            } else if (data.calib_ok) {
+                updatePill('calib-pill', 'CALIB: OK', 'ok');
+            } else {
+                updatePill('calib-pill', 'CALIB: WAIT', 'idle');
+            }
+            if (data.proj_cal_mode) {
+                updatePill('proj-pill', 'PROJ: CALIBRATING', 'warn');
+            } else if (data.proj_ok) {
+                updatePill('proj-pill', 'PROJ: OK', 'ok');
+            } else {
+                updatePill('proj-pill', 'PROJ: NO CAL', 'idle');
+            }
+            const haState = (typeof data.ha === 'object' && data.ha !== null) ? (data.ha.last || 'IDLE') : (data.ha || 'IDLE');
+            const haEntity = (typeof data.ha === 'object' && data.ha !== null) ? (data.ha.entity || '') : '';
+            const haType = haState === 'OK' ? 'ok' : (haState === 'ERROR' ? 'warn' : 'idle');
+            updatePill('ha-pill', 'HA: ' + haState, haType);
+            const haEl = document.getElementById('ha-pill');
+            if (haEl) haEl.title = haEntity;
+
+            // Update global status
+            const gstate = data.global_gesture_state || 'IDLE';
+            globalStatus.textContent = gstate;
+            globalStatus.className = 'global-status ' + gstate.toLowerCase();
+
+            // Update each button
+            BUTTON_IDS.forEach(bid => {
+                const btnData = data.buttons?.find(b => b.id === bid);
+                if (!btnData) return;
+
+                const isPressed = btnData.is_pressed || false;
+                const coverRatio = btnData.cover_ratio || 0;
+                const touchRatio = btnData.touch_ratio || 0;
+                const nearRatio = btnData.near_ratio || 0;
+                const depth = btnData.depth || null;
+
+                // Status badge
+                const statusEl = document.getElementById('btn-' + bid + '-status');
+                if (statusEl) {
+                    if (isPressed) {
+                        statusEl.textContent = 'PRESSED';
+                        statusEl.className = 'status-badge pressed';
+                    } else if (gstate === 'TRACKING' && data.global_gesture_candidate_bid === bid) {
+                        statusEl.textContent = 'TRACKING ' + Math.round((data.global_gesture_peak_touch_ratio || 0) * 100) + '%';
+                        statusEl.className = 'status-badge tracking';
+                    } else if (gstate === 'COOLDOWN' && data.global_gesture_candidate_bid === bid) {
+                        statusEl.textContent = 'TAP DETECTED';
+                        statusEl.className = 'status-badge tap-detected';
+                    } else {
+                        statusEl.textContent = 'IDLE';
+                        statusEl.className = 'status-badge idle';
+                    }
+                }
+
+                // Progress bar
+                const progressEl = document.getElementById('progress-' + bid);
+                if (progressEl) {
+                    const pct = Math.min(100, Math.round(coverRatio * 100));
+                    progressEl.style.width = pct + '%';
+                    if (isPressed) {
+                        progressEl.style.background = 'var(--ok)';
+                    } else if (gstate === 'TRACKING' && data.global_gesture_candidate_bid === bid) {
+                        progressEl.style.background = 'var(--tracking)';
+                    } else {
+                        progressEl.style.background = 'var(--idle)';
+                    }
+                }
+
+                // Metrics
+                const touchEl = document.getElementById('touch-' + bid);
+                if (touchEl) touchEl.textContent = Math.round(touchRatio * 100) + '%';
+                const nearEl = document.getElementById('near-' + bid);
+                if (nearEl) nearEl.textContent = Math.round(nearRatio * 100) + '%';
+                const depthEl = document.getElementById('depth-' + bid);
+                if (depthEl) depthEl.textContent = depth ? Math.round(depth) + 'mm' : '--mm';
+
+                // SVG zone overlay
+                updateButtonZone(bid, btnData.zone, btnData.proj, btnData.label || bid.toUpperCase(), isPressed);
+            });
+
+            // Update threshold display
+            const minTouchEl = document.getElementById('min-touch-val');
+            if (minTouchEl && data.min_touch_ratio !== undefined) {
+                const minPct = Math.round(data.min_touch_ratio * 100);
+                minTouchEl.textContent = minPct + '%';
+                BUTTON_IDS.forEach(bid => {
+                    const mk = document.getElementById('marker-' + bid);
+                    if (mk) mk.style.left = Math.min(100, Math.max(0, minPct)) + '%';
+                });
+            }
+
+            // Update zone offset display
+            const zoneXEl = document.getElementById('zone-x-val');
+            const zoneYEl = document.getElementById('zone-y-val');
+            if (zoneXEl && data.zone_offset_x !== undefined) zoneXEl.textContent = data.zone_offset_x + ' px';
+            if (zoneYEl && data.zone_offset_y !== undefined) zoneYEl.textContent = data.zone_offset_y + ' px';
+
+            // Update event log
+            updateEventLog(data.event_log || []);
+        }
+
+        function updatePill(id, text, type) {
+            const el = document.getElementById(id);
+            if (el) {
+                el.textContent = text;
+                el.className = 'pill ' + type;
+            }
+        }
+
+        // =====================================================================
+        // SVG Zone Overlay
+        // =====================================================================
+        function updateButtonZone(bid, zone, proj, label, isPressed) {
+            const ns = 'http://www.w3.org/2000/svg';
+            const colors = { 'all_off': '#FF4444', 'lamp': '#FACC15', 'pc_led': '#FB923C' };
+            const stroke = isPressed ? '#4ADE80' : (colors[bid] || '#FFFFFF');
+            const fill = isPressed ? 'rgba(74, 222, 128, 0.35)' : 'rgba(15, 23, 42, 0.22)';
+
+            if (Array.isArray(zone) && zone.length === 4) {
+                const oldRect = document.getElementById('zone-rect-' + bid);
+                if (oldRect) oldRect.remove();
+
+                let poly = document.getElementById('zone-' + bid);
+                if (!poly || poly.tagName.toLowerCase() !== 'polygon') {
+                    if (poly) poly.remove();
+                    poly = document.createElementNS(ns, 'polygon');
+                    poly.id = 'zone-' + bid;
+                    svgOverlay.appendChild(poly);
+                }
+                poly.setAttribute('points', zone.map(pt => pt[0] + ',' + pt[1]).join(' '));
+                poly.setAttribute('stroke', stroke);
+                poly.setAttribute('stroke-width', isPressed ? '2.5' : '1.75');
+                poly.setAttribute('fill', fill);
+
+                let txt = document.getElementById('zone-label-' + bid);
+                if (!txt) {
+                    txt = document.createElementNS(ns, 'text');
+                    txt.id = 'zone-label-' + bid;
+                    txt.setAttribute('text-anchor', 'middle');
+                    txt.setAttribute('font-size', '9');
+                    txt.setAttribute('font-weight', '600');
+                    txt.setAttribute('font-family', 'system-ui, sans-serif');
+                    txt.setAttribute('stroke', '#090B0F');
+                    txt.setAttribute('stroke-width', '2.5');
+                    txt.setAttribute('paint-order', 'stroke');
+                    svgOverlay.appendChild(txt);
+                }
+                const cx = zone.reduce((acc, pt) => acc + pt[0], 0) / 4;
+                const minY = Math.min(...zone.map(pt => pt[1]));
+                txt.setAttribute('x', cx.toFixed(1));
+                txt.setAttribute('y', Math.max(10, minY - 4).toFixed(1));
+                txt.setAttribute('fill', stroke);
+                txt.textContent = label || bid.toUpperCase();
+                return;
+            }
+
+            if (!proj || proj.x_pct === undefined) return;
+            const oldPoly = document.getElementById('zone-' + bid);
+            if (oldPoly) oldPoly.remove();
+            const oldTxt = document.getElementById('zone-label-' + bid);
+            if (oldTxt) oldTxt.remove();
+
+            let rect = document.getElementById('zone-rect-' + bid);
+            if (!rect) {
+                rect = document.createElementNS(ns, 'rect');
+                rect.id = 'zone-rect-' + bid;
+                rect.setAttribute('fill', 'none');
+                rect.setAttribute('stroke-width', '2');
+                rect.setAttribute('stroke-dasharray', '5,5');
+                svgOverlay.appendChild(rect);
+            }
+            rect.setAttribute('x', proj.x_pct / 100 * 512);
+            rect.setAttribute('y', proj.y_pct / 100 * 424);
+            rect.setAttribute('width', proj.w_pct / 100 * 512);
+            rect.setAttribute('height', proj.h_pct / 100 * 424);
+            rect.setAttribute('stroke', stroke);
+        }
+
+        // =====================================================================
+        // Event Log
+        // =====================================================================
+        function updateEventLog(events) {
+            const sig = JSON.stringify(events);
+            if (sig === lastEventCount) return;
+            lastEventCount = sig;
+
+            eventLog.innerHTML = '';
+            // Show newest first (reverse order)
+            [...events].reverse().forEach(([time, msg, level]) => {
+                const row = document.createElement('div');
+                row.className = 'event-row';
+                row.innerHTML = `
+                    <span class="event-time">${time}</span>
+                    <span class="event-type ${level}">${level.toUpperCase()}</span>
+                    <span class="event-text">${escapeHtml(msg)}</span>
+                `;
+                eventLog.appendChild(row);
+            });
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        // =====================================================================
+        // Action Handling
+        // =====================================================================
+        async function executeAction(action, payload = {}) {
+            try {
+                const resp = await fetch('/action', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ action, ...payload })
+                });
+                const result = await resp.json();
+                if (!resp.ok) throw new Error(result.message || 'Failed');
+                return result;
+            } catch (e) {
+                console.error('[Control] Action failed:', e);
+                alert('Action failed: ' + e.message);
+            }
+        }
+
+        function confirmAction(action, message) {
+            pendingAction = action;
+            dialogText.textContent = message;
+            dialogOverlay.style.display = 'flex';
+        }
+
+        function closeDialog(confirmed) {
+            dialogOverlay.style.display = 'none';
+            if (confirmed && pendingAction) {
+                executeAction(pendingAction);
+            }
+            pendingAction = null;
+        }
+
+        // =====================================================================
+        // Threshold & Zone Controls
+        // =====================================================================
+        function adjustMinTouch(delta) {
+            executeAction('min_touch', { delta });
+        }
+
+        function adjustZoneOffset(dx, dy) {
+            executeAction('zone_offset', { dx, dy });
+        }
+
+        // =====================================================================
+        // Keyboard Shortcuts
+        // =====================================================================
+        document.addEventListener('keydown', (e) => {
+            // Ignore if typing in input (none in this UI)
+            if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+
+            const key = e.key.toLowerCase();
+            if (key === 'a') {
+                confirmAction('auto_cal', 'Run auto-calibration with ArUco markers?');
+            } else if (key === 'r') {
+                confirmAction('recalibrate', 'Reset all button baselines?');
+            } else if (key === 'x') {
+                confirmAction('clear_cal', 'Clear projector calibration?');
+            } else if (key === '+' || key === '=') {
+                adjustMinTouch(0.05);
+            } else if (key === '-' || key === '_') {
+                adjustMinTouch(-0.05);
+            } else if (key === 'w') {
+                adjustZoneOffset(0, -1);
+            } else if (key === 's') {
+                adjustZoneOffset(0, 1);
+            } else if (key === 'j') {
+                adjustZoneOffset(-1, 0);
+            } else if (key === 'l') {
+                adjustZoneOffset(1, 0);
+            }
+        });
+
+        // =====================================================================
+        // Depth Image Refresh
+        // =====================================================================
+        let depthTimer = null;
+        function scheduleDepthRefresh(delayMs) {
+            if (depthTimer) clearTimeout(depthTimer);
+            depthTimer = setTimeout(() => {
+                depthImg.src = '/depth.jpg?t=' + Date.now();
+            }, delayMs);
+        }
+        function startDepthLoop() {
+            depthImg.onload = () => scheduleDepthRefresh(180);
+            depthImg.onerror = () => scheduleDepthRefresh(600);
+            depthImg.src = '/depth.jpg?t=' + Date.now();
+        }
+        function refreshDepthImage() {
+            scheduleDepthRefresh(0);
+        }
+
+        // =====================================================================
+        // Initialization
+        // =====================================================================
+        document.addEventListener('DOMContentLoaded', () => {
+            startStatePoll();
+            startDepthLoop();
+            console.log('[Control] Dashboard initialized');
+        });
+
+        // Cleanup on unload
+        window.addEventListener('beforeunload', () => {
+            if (statePollTimer) clearInterval(statePollTimer);
+        });
+    </script>
+
+    <div id="slider-hud-card">
+        <div class="shc-top">
+            <span>TEST SLIDER</span>
+            <span id="shc-badge">IDLE</span>
+        </div>
+        <div class="shc-top" style="margin-bottom: 6px;">
+            <span class="shc-val" id="shc-val">50%</span>
+            <span id="shc-px" style="color:#9aa;font-weight:400;">0 px</span>
+        </div>
+        <div class="shc-track"><div class="shc-fill" id="shc-fill"></div></div>
+        <div class="shc-meta"><span>0%</span><span>50%</span><span>100%</span></div>
+    </div>
+    <script>
+    (() => {
+        const card = document.getElementById('slider-hud-card');
+        const valEl = document.getElementById('shc-val');
+        const pxEl = document.getElementById('shc-px');
+        const fillEl = document.getElementById('shc-fill');
+        const badgeEl = document.getElementById('shc-badge');
+        const ns = 'http://www.w3.org/2000/svg';
+        let inflight = false;
+
+        function getOverlaySvg() {
+            const z = document.querySelector('[id^="zone-rect-"]');
+            if (z && z.ownerSVGElement) return z.ownerSVGElement;
+            return document.querySelector('svg[viewBox="0 0 512 424"]') || document.querySelector('svg');
+        }
+        function lerp(a, b, t) {
+            return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+        }
+        function ensureEl(svg, tag, id) {
+            let e = document.getElementById(id);
+            if (!e) {
+                e = document.createElementNS(ns, tag);
+                e.id = id;
+                svg.appendChild(e);
+            }
+            return e;
+        }
+
+        async function pollCtrlSlider() {
+            if (inflight) return;
+            inflight = true;
+            try {
+                const r = await fetch('/state', { cache: 'no-store' });
+                if (!r.ok) return;
+                const data = await r.json();
+                const s = data && data.slider;
+                if (!s || !s.zone || s.zone.length !== 4) {
+                    card.style.display = 'none';
+                    return;
+                }
+                card.style.display = 'block';
+                const pct = Math.max(0, Math.min(100, Number(s.value || 0)));
+                const t = pct / 100.0;
+                valEl.textContent = Math.round(pct) + '%';
+                pxEl.textContent = (s.touch_pixels || 0) + ' px';
+                fillEl.style.width = pct + '%';
+
+                if (s.calibrating) {
+                    card.classList.remove('active');
+                    badgeEl.textContent = 'CAL ' + s.calib_pct + '%';
+                } else if (s.active) {
+                    card.classList.add('active');
+                    badgeEl.textContent = 'ACTIVE';
+                } else {
+                    card.classList.remove('active');
+                    badgeEl.textContent = 'IDLE';
+                }
+
+                const svg = getOverlaySvg();
+                if (!svg) return;
+                const [p0, p1, p2, p3] = s.zone;
+                const color = s.active ? '#00d47e' : '#38bdf8';
+
+                const poly = ensureEl(svg, 'polygon', 'slider-zone-poly');
+                poly.setAttribute('points', s.zone.map(p => p[0] + ',' + p[1]).join(' '));
+                poly.setAttribute('fill', s.active ? 'rgba(0,212,126,0.14)' : 'rgba(56,189,248,0.08)');
+                poly.setAttribute('stroke', color);
+                poly.setAttribute('stroke-width', '2');
+                poly.setAttribute('stroke-dasharray', s.active ? '' : '5,4');
+
+                const topF = lerp(p0, p1, t);
+                const botF = lerp(p3, p2, t);
+                const fillPoly = ensureEl(svg, 'polygon', 'slider-zone-fill');
+                fillPoly.setAttribute('points', [p0, topF, botF, p3].map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' '));
+                fillPoly.setAttribute('fill', s.active ? 'rgba(0,212,126,0.38)' : 'rgba(0,212,126,0.18)');
+                fillPoly.setAttribute('stroke', 'none');
+
+                const lblPos = lerp(p0, p1, 0.5);
+                const lbl = ensureEl(svg, 'text', 'slider-zone-label');
+                lbl.setAttribute('x', lblPos[0].toFixed(1));
+                lbl.setAttribute('y', Math.max(12, lblPos[1] - 5).toFixed(1));
+                lbl.setAttribute('text-anchor', 'middle');
+                lbl.setAttribute('fill', '#fff');
+                lbl.setAttribute('stroke', '#000');
+                lbl.setAttribute('stroke-width', '2.5');
+                lbl.setAttribute('paint-order', 'stroke');
+                lbl.setAttribute('font-size', '11');
+                lbl.setAttribute('font-weight', '700');
+                lbl.textContent = 'SLIDER ' + Math.round(pct) + '%';
+
+                const cur = ensureEl(svg, 'circle', 'slider-zone-cursor');
+                if (s.active && s.cursor) {
+                    cur.setAttribute('cx', s.cursor[0]);
+                    cur.setAttribute('cy', s.cursor[1]);
+                    cur.setAttribute('r', '4');
+                    cur.setAttribute('fill', '#fff');
+                    cur.setAttribute('stroke', '#00d47e');
+                    cur.setAttribute('stroke-width', '2');
+                    cur.style.display = '';
+                } else {
+                    cur.style.display = 'none';
+                }
+            } catch (_) {
+            } finally {
+                inflight = false;
+            }
+        }
+        setInterval(pollCtrlSlider, 100);
+        pollCtrlSlider();
+    })();
+    </script>
+
+    <div id="pcm-hud-card">
+        <div class="pcm-h-row">
+            <strong>PC LED MENU</strong>
+            <span id="pcmh-pwr" style="font-weight:700;color:#00d47e;">ON</span>
+        </div>
+        <div class="pcm-h-row"><span style="color:#9aa;">Jas</span><span id="pcmh-bri">75%</span></div>
+        <div class="pcm-h-bar"><div class="pcm-h-fill" id="pcmh-bri-fill"></div></div>
+        <div class="pcm-h-row"><span style="color:#9aa;">Barva</span><span id="pcmh-col">BÍLÁ</span></div>
+        <div class="pcm-h-row" style="margin-bottom:0;color:#9aa;">
+            <span id="pcmh-act">IDLE</span>
+            <span id="pcmh-tmr">15s</span>
+        </div>
+    </div>
+    <script>
+    (() => {
+        const card = document.getElementById('pcm-hud-card');
+        const pwrEl = document.getElementById('pcmh-pwr');
+        const briEl = document.getElementById('pcmh-bri');
+        const briFill = document.getElementById('pcmh-bri-fill');
+        const colEl = document.getElementById('pcmh-col');
+        const actEl = document.getElementById('pcmh-act');
+        const tmrEl = document.getElementById('pcmh-tmr');
+        const ns = 'http://www.w3.org/2000/svg';
+        let inflight = false;
+
+        function getSvg() {
+            const z = document.querySelector('[id^="zone-rect-"]');
+            if (z && z.ownerSVGElement) return z.ownerSVGElement;
+            return document.querySelector('svg[viewBox="0 0 512 424"]') || document.querySelector('svg');
+        }
+        function lerp(a, b, t) {
+            return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+        }
+        function ensure(svg, tag, id) {
+            let e = document.getElementById(id);
+            if (!e) { e = document.createElementNS(ns, tag); e.id = id; svg.appendChild(e); }
+            return e;
+        }
+        function hideGroup(svg, prefix) {
+            if (!svg) return;
+            svg.querySelectorAll(`[id^="${prefix}"]`).forEach(el => { el.style.display = 'none'; });
+        }
+
+        async function pollCtrlPcm() {
+            if (inflight) return;
+            inflight = true;
+            try {
+                const r = await fetch('/state', { cache: 'no-store' });
+                if (!r.ok) return;
+                const data = await r.json();
+                const m = data && data.pc_menu;
+                const svg = getSvg();
+                const sliderCard = document.getElementById('slider-hud-card');
+
+                if (!m || !m.open) {
+                    card.style.display = 'none';
+                    hideGroup(svg, 'pcm-ov-');
+                    return;
+                }
+                if (sliderCard) sliderCard.style.display = 'none';
+                hideGroup(svg, 'slider-zone-');
+
+                const accent = m.color_hex || '#00d47e';
+                card.style.display = 'block';
+                card.style.borderColor = accent;
+                pwrEl.textContent = m.is_on ? 'ON' : 'OFF';
+                pwrEl.style.color = m.is_on ? accent : '#ff6b6b';
+                briEl.textContent = Math.round(m.brightness) + '%';
+                briFill.style.width = m.brightness + '%';
+                briFill.style.background = accent;
+                colEl.textContent = m.color_name || 'BARVA';
+                colEl.style.color = accent;
+                actEl.textContent = m.active_ctrl ? ('DRAG: ' + m.active_ctrl.toUpperCase()) : 'READY';
+                tmrEl.textContent = Math.ceil(m.timeout_left || 0) + 's';
+
+                if (!svg || !m.items) return;
+                const labels = { power: m.is_on ? 'PWR ON' : 'PWR OFF', brightness: 'JAS ' + Math.round(m.brightness) + '%', color: m.color_name, close: '×' };
+                Object.entries(m.items).forEach(([cid, item]) => {
+                    if (!item.zone || item.zone.length !== 4) return;
+                    const isAct = (m.active_ctrl === cid);
+                    const poly = ensure(svg, 'polygon', 'pcm-ov-poly-' + cid);
+                    poly.style.display = '';
+                    poly.setAttribute('points', item.zone.map(p => p[0] + ',' + p[1]).join(' '));
+                    poly.setAttribute('stroke', cid === 'close' ? '#ff5e73' : (cid === 'color' ? accent : '#00d47e'));
+                    poly.setAttribute('stroke-width', isAct ? '2.6' : '1.8');
+                    poly.setAttribute('fill', isAct ? 'rgba(0,212,126,0.22)' : 'rgba(20,20,30,0.24)');
+
+                    if (cid === 'brightness' || cid === 'color') {
+                        const [p0, p1, p2, p3] = item.zone;
+                        const t = Math.max(0, Math.min(1, (cid === 'brightness' ? m.brightness : m.color_pos) / 100));
+                        const topF = lerp(p0, p1, t);
+                        const botF = lerp(p3, p2, t);
+                        const fill = ensure(svg, 'polygon', 'pcm-ov-fill-' + cid);
+                        fill.style.display = '';
+                        fill.setAttribute('points', [p0, topF, botF, p3].map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' '));
+                        fill.setAttribute('fill', cid === 'color' ? accent : 'rgba(0,212,126,0.4)');
+                        fill.setAttribute('opacity', '0.45');
+                    }
+
+                    const cx = (item.zone[0][0] + item.zone[2][0]) / 2;
+                    const cy = (item.zone[0][1] + item.zone[2][1]) / 2;
+                    const txt = ensure(svg, 'text', 'pcm-ov-lbl-' + cid);
+                    txt.style.display = '';
+                    txt.setAttribute('x', cx.toFixed(1));
+                    txt.setAttribute('y', (cy + 3).toFixed(1));
+                    txt.setAttribute('text-anchor', 'middle');
+                    txt.setAttribute('fill', '#fff');
+                    txt.setAttribute('stroke', '#000');
+                    txt.setAttribute('stroke-width', '2');
+                    txt.setAttribute('paint-order', 'stroke');
+                    txt.setAttribute('font-size', '9');
+                    txt.setAttribute('font-weight', '700');
+                    txt.textContent = labels[cid] || cid;
+                });
+
+                const cur = ensure(svg, 'circle', 'pcm-ov-cur');
+                if (m.cursor) {
+                    cur.style.display = '';
+                    cur.setAttribute('cx', m.cursor[0]);
+                    cur.setAttribute('cy', m.cursor[1]);
+                    cur.setAttribute('r', '4');
+                    cur.setAttribute('fill', '#fff');
+                    cur.setAttribute('stroke', accent);
+                    cur.setAttribute('stroke-width', '2');
+                } else {
+                    cur.style.display = 'none';
+                }
+            } catch (_) {
+            } finally {
+                inflight = false;
+            }
+        }
+        setInterval(pollCtrlPcm, 90);
+        pollCtrlPcm();
+    })();
+    </script>
+</body>
+</html>

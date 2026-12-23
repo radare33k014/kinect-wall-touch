@@ -1,0 +1,11 @@
+.env
+*.env
+projector_calib.json
+zone_offsets.json
+debug_autocal.png
+*.png
+*.jpg
+*.bak*
+__pycache__/
+*.pyc
+.venv/
