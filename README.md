@@ -2,6 +2,8 @@
 
 Interactive projected wall dashboard powered by **Kinect v2** (`libfreenect2`), a projector, and **Home Assistant**.
 
+-# Warning! This project is completely vibe coded! That means it's made with AI
+
 ## Features
 
 - **Touch detection on any wall:** Uses per-pixel depth baselines with a global Winner-Takes-All gesture state machine and veto filters to avoid false triggers.
